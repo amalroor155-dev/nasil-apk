@@ -65,9 +65,24 @@ jobs:
                   applicationId 'com.nasil.app'
                   minSdk 23
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode Integer.parseInt(System.getenv('RUN_NUMBER') ?: '1')
+                  versionName "1.${System.getenv('RUN_NUMBER') ?: '0'}"
               }
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv('KS_FILE') ?: 'none.p12')
+                      storePassword System.getenv('KS_PASS')
+                      keyAlias 'nasil'
+                      keyPassword System.getenv('KS_PASS')
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+              lint { checkReleaseBuilds false }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -253,11 +268,22 @@ jobs:
           curl -fsSL "$SITE_URL/icon/192.png" -o app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
           head -c 8 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png | grep -aq PNG || { echo "ما قدرت أنزّل اللوغو، تأكد إنو الموقع شغال"; exit 1; }
 
+      - name: Prepare signing key
+        env:
+          KS_B64: ${{ secrets.NASIL_KEYSTORE }}
+        run: |
+          [ -n "$KS_B64" ] || { echo "ما حطيت NASIL_KEYSTORE بالـ Secrets"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$GITHUB_WORKSPACE/nasil.p12"
+
       - name: Build APK
-        run: cd nasil-app && gradle assembleDebug --no-daemon
+        env:
+          KS_FILE: ${{ github.workspace }}/nasil.p12
+          KS_PASS: ${{ secrets.NASIL_PASS }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: cd nasil-app && gradle assembleRelease --no-daemon
 
       - name: Collect APK
-        run: cp nasil-app/app/build/outputs/apk/debug/app-debug.apk nasil.apk
+        run: cp nasil-app/app/build/outputs/apk/release/app-release.apk nasil.apk
 
       - uses: actions/upload-artifact@v4
         with:
